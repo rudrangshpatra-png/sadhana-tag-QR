@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Scanner (1-360)</title>
+    <!-- Include the html5-qrcode library -->
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <style>
+        body { 
+            font-family: Arial, sans-serif; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            padding: 20px; 
+            background-color: #f4f4f9; 
+        }
+        #reader { width: 100%; max-width: 500px; border-radius: 8px; overflow: hidden; }
+        #result-container { margin-top: 20px; text-align: center; }
+        #result { font-size: 1.5em; font-weight: bold; color: #333; }
+        #status { margin-top: 10px; font-weight: bold; font-size: 1.1em; }
+    </style>
+</head>
+<body>
+
+    <h2>Scan ID (1-360)</h2>
+    <div id="reader"></div>
+    <div id="result-container">
+        <div id="result">Ready to scan...</div>
+        <div id="status"></div>
+    </div>
+
+    <script>
+        // --- PASTE YOUR GOOGLE APPS SCRIPT URL HERE ---
+        const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw36n7NRdMSyQ9RoyDeX79lHgV_bL6uAq_4_ad1I64BloRdImh_evDPCp-MXdHvQLXwlQ/exec';
+
+        let isProcessing = false;
+
+        function onScanSuccess(decodedText, decodedResult) {
+            // If we are currently saving a code, ignore new scans
+            if (isProcessing) return;
+
+            // Convert scanned text to a number
+            const idNo = parseInt(decodedText.trim(), 10);
+
+            // Fast validation: Ensure it's exactly between 1 and 360
+            if (isNaN(idNo) || idNo < 1 || idNo > 360) {
+                // Ignore invalid QR codes quietly or show a brief error
+                document.getElementById('status').innerText = `Ignored: ${decodedText} is not 1-360`;
+                document.getElementById('status').style.color = 'orange';
+                return;
+            }
+
+            // Lock the scanner while sending data
+            isProcessing = true;
+            document.getElementById('result').innerText = `Scanned ID: ${idNo}`;
+            document.getElementById('status').innerText = 'Saving to Sheet...';
+            document.getElementById('status').style.color = 'blue';
+
+            // Send to Google Sheets
+            fetch(GAS_WEB_APP_URL, {
+                method: 'POST',
+                mode: 'no-cors', // Bypasses CORS restrictions on GAS
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ id: idNo })
+            })
+            .then(() => {
+                // Success UI update
+                document.getElementById('status').innerText = `✅ ID ${idNo} Saved!`;
+                document.getElementById('status').style.color = 'green';
+                
+                // Pause for 1.5 seconds so the user can see it succeeded before scanning the next one
+                setTimeout(() => {
+                    isProcessing = false;
+                    document.getElementById('status').innerText = '';
+                    document.getElementById('result').innerText = 'Ready for next scan...';
+                }, 1500);
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                document.getElementById('status').innerText = '❌ Error saving data.';
+                document.getElementById('status').style.color = 'red';
+                
+                setTimeout(() => {
+                    isProcessing = false;
+                }, 2000);
+            });
+        }
+
+        // Setup the scanner
+        let html5QrcodeScanner = new Html5QrcodeScanner(
+            "reader",
+            { 
+                fps: 15, // Higher FPS for faster scanning
+                qrbox: {width: 250, height: 250},
+                supportedScanTypes: [Html5QrcodeScanType.SCAN_TYPE_CAMERA]
+            },
+            false);
+            
+        html5QrcodeScanner.render(onScanSuccess);
+    </script>
+</body>
+</html>
